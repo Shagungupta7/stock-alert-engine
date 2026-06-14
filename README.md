@@ -10,7 +10,7 @@ User Service (8081) ────────────────────
 Alert Service (8082) ──── Kafka (alert-triggered) ────► Notification Service (8083)
      │                                                         │
      ▼                                                         ▼
-PostgreSQL (alertdb)                                      Gmail SMTP
+PostgreSQL (alertdb)                                      Mailtrap SMTP
 PostgreSQL (userdb)
 Redis (token blacklist)
 ```
@@ -27,7 +27,7 @@ Redis (token blacklist)
 
 - Docker + Docker Compose
 - Java 17+ and Maven (for local development)
-- A Gmail account with an App Password (for email notifications)
+- A [Mailtrap](https://mailtrap.io) account (free) for email testing
 
 ---
 
@@ -45,11 +45,11 @@ cd stock-alert-engine
 Create a `.env` file in the root:
 
 ```env
-MAIL_USERNAME=your-gmail@gmail.com
-MAIL_PASSWORD=your-gmail-app-password
+MAIL_USERNAME=your-mailtrap-username
+MAIL_PASSWORD=your-mailtrap-password
 ```
 
-> Use a [Gmail App Password](https://myaccount.google.com/apppasswords), not your real password.
+> Get your credentials from Mailtrap → Email Testing → Inboxes → SMTP Settings.
 
 ### 3. Start everything
 
@@ -145,7 +145,7 @@ DELETE /api/alerts/{id}
 2. User creates a stock alert via **Alert Service** (e.g. "notify me when AAPL > $190").
 3. **Alert Service** runs a scheduler every 30 seconds, fetches simulated prices for all active alert symbols, and checks conditions.
 4. When a condition is met, the alert is marked `TRIGGERED` and an event is published to the Kafka topic `alert-triggered`.
-5. **Notification Service** consumes the event and sends an email to the user.
+5. **Notification Service** consumes the event and sends an email to the user's Mailtrap inbox.
 
 ---
 
@@ -155,14 +155,20 @@ DELETE /api/alerts/{id}
 stock-alert-engine/
 ├── docker-compose.yml
 ├── init.sql
+├── .env                          ← create this locally, do not commit
 ├── user-service/
 │   ├── Dockerfile
 │   ├── pom.xml
 │   └── src/main/java/com/stockalert/userservice/
 │       ├── controller/AuthController.java
 │       ├── service/UserService.java
-│       ├── security/{JwtUtil, JwtAuthenticationFilter}.java
-│       ├── config/{SecurityConfig, RedisConfig}.java
+│       ├── security/
+│       │   ├── JwtUtil.java
+│       │   ├── JwtAuthenticationFilter.java
+│       │   └── CustomUserDetailsService.java
+│       ├── config/
+│       │   ├── SecurityConfig.java
+│       │   └── RedisConfig.java
 │       ├── model/User.java
 │       ├── dto/UserDto.java
 │       └── repository/UserRepository.java
@@ -170,11 +176,20 @@ stock-alert-engine/
 │   ├── Dockerfile
 │   ├── pom.xml
 │   └── src/main/java/com/stockalert/alertservice/
-│       ├── controller/{AlertController, GlobalExceptionHandler}.java
-│       ├── service/{AlertService, StockPriceService}.java
+│       ├── controller/
+│       │   ├── AlertController.java
+│       │   └── GlobalExceptionHandler.java
+│       ├── service/
+│       │   ├── AlertService.java
+│       │   └── StockPriceService.java
 │       ├── kafka/AlertEventProducer.java
-│       ├── security/{JwtUtil, JwtAuthenticationFilter, AuthenticatedUser}.java
-│       ├── config/{SecurityConfig, KafkaProducerConfig}.java
+│       ├── security/
+│       │   ├── JwtUtil.java
+│       │   ├── JwtAuthenticationFilter.java
+│       │   └── AuthenticatedUser.java
+│       ├── config/
+│       │   ├── SecurityConfig.java
+│       │   └── KafkaProducerConfig.java
 │       ├── model/Alert.java
 │       ├── dto/AlertDto.java
 │       └── repository/AlertRepository.java
@@ -199,7 +214,7 @@ stock-alert-engine/
 | Messaging    | Apache Kafka                      |
 | Cache/Store  | Redis (token blacklist)           |
 | Database     | PostgreSQL                        |
-| Email        | Spring Mail (Gmail SMTP)          |
+| Email        | Spring Mail (Mailtrap SMTP)       |
 | Build        | Maven                             |
 | Container    | Docker + Docker Compose           |
 
@@ -212,3 +227,11 @@ stock-alert-engine/
 - [Alpha Vantage](https://www.alphavantage.co/) (free tier available)
 - [Finnhub](https://finnhub.io/) (free tier available)
 - [Yahoo Finance (unofficial)](https://github.com/nicholasgasior/yahoo-finance)
+
+---
+
+## Notes
+
+- Do not commit your `.env` file — add it to `.gitignore`
+- The `.env` file must be in the same directory as `docker-compose.yml`
+- Mailtrap catches all outgoing emails in a test inbox — no real emails are sent
